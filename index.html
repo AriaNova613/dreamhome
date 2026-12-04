@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Everhall Plan - free home floor-plan designer in your browser</title>
+<meta name="description" content="Lay out your home room by room and instantly get a to-scale floor plan, a walkable 3D model, a CAD file, a room schedule and a rough build-cost estimate. Free, no sign-up, runs in your browser.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="site">
+    <a class="brand" href="index.html"><img src="img/icon.svg" alt="" width="32" height="32">Everhall Plan</a>
+    <nav class="top"><a class="hide-sm" href="#templates">Templates</a><a class="hide-sm" href="#how">How it works</a><a href="app.html">Open editor</a></nav>
+  </header>
+
+  <section class="hero">
+    <div>
+      <p class="eyebrow">Free · no sign-up · runs in your browser</p>
+      <h1>Lay out your home, room by room, and see it come to life.</h1>
+      <p class="lead">Everhall Plan turns the rooms you draw into a to-scale floor plan, a 3D model you can walk through, a CAD file, a room schedule and a rough build-cost estimate, instantly.</p>
+      <div class="cta"><a class="btn primary" href="app.html">Start designing</a><a class="btn ghost" href="#templates">Start from a template</a></div>
+      <ul class="pills"><li>No AI</li><li>No account</li><li>Nothing uploaded</li><li>Imperial or metric</li></ul>
+    </div>
+    <figure class="hero-art" style="margin:0">
+      <div id="heroPlan" aria-label="Example floor plan drawn with Everhall Plan" role="img"></div>
+      <figcaption class="cap"><span id="heroCap">Example plan</span><span>Concept only</span></figcaption>
+    </figure>
+  </section>
+</div>
+
+<section class="block" id="templates"><div class="wrap">
+  <h2>Start from a template</h2>
+  <p class="sub">Three generic single-storey layouts to adapt. Open one in the editor and change anything: move walls, add rooms, swap doors.</p>
+  <div class="tpls" id="tpls"></div>
+</div></section>
+
+<section class="block" id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="sub">You make every decision. The tool does the drafting.</p>
+  <ol class="steps">
+    <li><h3>Place rooms</h3><p>Pick bedrooms, kitchen, garage and more. Drag to move, pull the handles to resize. Everything snaps to a 6-inch grid.</p></li>
+    <li><h3>Add doors, windows, openings</h3><p>Click a wall to add a door or window. Open up the wall between kitchen and living with one click. Walls are worked out for you.</p></li>
+    <li><h3>See it, walk it, take it</h3><p>Walk through the 3D model, check the plan notes, see a rough cost, and export the drawing, CAD file or room schedule.</p></li>
+  </ol>
+</div></section>
+
+<section class="block"><div class="wrap">
+  <h2>What you get</h2>
+  <p class="sub">All generated live from whatever you have drawn.</p>
+  <div class="gets">
+    <div><b>Dimensioned floor plan</b><span>SVG or PNG with dimensions, areas and a title block. Print-friendly view.</span></div>
+    <div><b>Walkable 3D model</b><span>First-person walk, dollhouse view with the roof off, time of day and a minimap.</span></div>
+    <div><b>CAD file</b><span>DXF with walls, doors, glazing, furniture and labels on separate layers.</span></div>
+    <div><b>Room schedule</b><span>Every room's size, area, ceiling height and floor finish as a spreadsheet (CSV).</span></div>
+    <div><b>Rough cost range</b><span>Finish level, rates and soft costs are yours to edit. A planning guide, not a quote.</span></div>
+    <div><b>Plan notes</b><span>Plain-language flags: bedrooms with no window, tight halls, narrow doors, rooms you can't reach.</span></div>
+  </div>
+</div></section>
+
+<section class="block"><div class="wrap privacy">
+  <div class="card"><h3>Your plan stays with you</h3>
+    <ul><li>No account, no tracking, no cookies, no server.</li><li>Your work autosaves in this browser only.</li><li>Save a project file to keep a copy or move to another device.</li></ul></div>
+  <div class="card warn"><h3>Concept only - not for construction or permit</h3>
+    <p>Everhall Plan is for exploring ideas. It does not check building codes, structure, energy performance or site rules. Plan notes and cost figures are rough guides. Anything you build needs drawings from a qualified designer or architect, an engineer where required, and a building permit.</p></div>
+</div></section>
+
+<div class="wrap">
+  <footer class="site"><span>Everhall Plan · a free browser tool</span><span><b>Concept only - not for construction or permit.</b></span></footer>
+</div>
+<script type="module">
+import { TEMPLATES } from './js/core/templates.js';
+import { computeModel } from './js/core/model.js';
+import { planBody } from './js/core/svg.js';
+import { fmtArea } from './js/core/units.js';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const svgOf = (p, m, labels) => { const [x0, y0, x1, y1] = m.bounds, pad = 2; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}" font-family="Arial, Helvetica, sans-serif" aria-hidden="true">${planBody(p, m, { labels })}</svg>`; };
+const cards = [];
+for (const [key, t] of Object.entries(TEMPLATES)) {
+  const p = t.make(), m = computeModel(p);
+  const beds = p.rooms.filter(r => r.type === 'bedroom' || r.type === 'primary').length;
+  cards.push(`<article class="tpl"><div class="thumb">${svgOf(p, m, false)}</div><h3>${esc(t.title)}</h3>
+    <div class="meta">${fmtArea(m.living)} · ${beds} bed${m.garageA ? ' · garage' : ''}</div><p>${esc(t.blurb)}</p>
+    <div class="acts"><a class="btn primary" href="app.html?template=${key}">Open in editor</a><a class="btn ghost" href="walk.html?template=${key}" target="_blank" rel="noopener">Walk through</a></div></article>`);
+  if (key === 'family3') { document.getElementById('heroPlan').innerHTML = svgOf(p, m, true); document.getElementById('heroCap').textContent = `${t.title}, ${fmtArea(m.living)}`; }
+}
+document.getElementById('tpls').innerHTML = cards.join('');
+</script>
+</body>
+</html>

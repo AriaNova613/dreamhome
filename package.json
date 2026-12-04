@@ -1,0 +1,11 @@
+{
+  "name": "everhall-plan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser-only home floor-plan designer. Static site, no build step, no dependencies to install.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "license": "UNLICENSED"
+}

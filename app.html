@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Editor - Everhall Plan</title>
+<meta name="description" content="Lay out your home room by room and get a to-scale floor plan, 3D walkthrough, CAD file and rough cost. Runs in your browser.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html" title="Everhall Plan home"><img src="img/icon.svg" alt="" width="26" height="26"><span>Everhall Plan</span></a>
+  <input id="title" class="title-input" aria-label="Plan title" maxlength="120" spellcheck="false">
+  <div class="tb">
+    <button id="bNew" title="Start from a template or a blank plan">New</button>
+    <button id="bOpen" title="Open a saved .json project file">Open</button>
+    <button id="bSave" title="Save the project as a .json file on your computer">Save file</button>
+  </div>
+  <div class="tb">
+    <button id="bUndo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button id="bRedo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+  </div>
+  <div class="tb grow-end">
+    <button id="bUnits" title="Switch display units">ft-in</button>
+    <div class="menu" id="exportMenu">
+      <button id="bExport" aria-haspopup="true" aria-expanded="false">Export</button>
+      <div class="menu-list" role="menu">
+        <button data-export="svg" role="menuitem">Floor plan (SVG)</button>
+        <button data-export="png" role="menuitem">Floor plan (PNG image)</button>
+        <button data-export="dxf" role="menuitem">CAD file (DXF)</button>
+        <button data-export="csv" role="menuitem">Room schedule (CSV)</button>
+        <button data-export="print" role="menuitem">Print view</button>
+      </div>
+    </div>
+    <a id="bWalk" class="btn primary" href="walk.html" target="_blank" rel="noopener">Walk through 3D</a>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="left" id="left" aria-label="Add rooms and furniture">
+    <section>
+      <h3>Add a room</h3>
+      <div class="preset-grid" id="roomPresets"></div>
+    </section>
+    <section>
+      <h3>Add furniture</h3>
+      <p class="muted small">Goes into the selected room.</p>
+      <div class="furn-list" id="furnPalette"></div>
+    </section>
+  </aside>
+
+  <section class="stage" id="stage">
+    <div class="toolbar" role="toolbar" aria-label="Tools">
+      <button class="tool" data-tool="select" title="Select, move and resize (V)"><svg viewBox="0 0 24 24"><path d="m5 3 14 8-6 1.5L10 19z"/></svg><span>Select</span></button>
+      <button class="tool" data-tool="door" title="Click a wall to add a door (D)"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 20V5h7v15"/><path d="M14 5a12 12 0 0 1 5 10"/></svg><span>Door</span></button>
+      <button class="tool" data-tool="window" title="Click a wall to add a window (W)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M12 5v14M4 12h16"/></svg><span>Window</span></button>
+      <button class="tool" data-tool="open" title="Click the wall between two rooms to open or close it (O)"><svg viewBox="0 0 24 24"><path d="M3 5h7v14H3M21 5h-7v14h7"/><path d="M10 12h4" stroke-dasharray="2 2"/></svg><span>Open wall</span></button>
+      <span class="sep"></span>
+      <button class="tool small" id="zOut" title="Zoom out" aria-label="Zoom out">&minus;</button>
+      <button class="tool small" id="zFit" title="Fit plan (F)">Fit</button>
+      <button class="tool small" id="zIn" title="Zoom in" aria-label="Zoom in">+</button>
+      <span class="sep only-narrow"></span>
+      <button class="tool small only-narrow" id="tLeft" title="Rooms and furniture">Add</button>
+      <button class="tool small only-narrow" id="tRight" title="Details panel">Details</button>
+    </div>
+    <svg id="cv" tabindex="0" aria-label="Floor plan canvas" xmlns="http://www.w3.org/2000/svg">
+      <path id="gridMinor" class="grid-minor" vector-effect="non-scaling-stroke"/>
+      <path id="gridMajor" class="grid-major" vector-effect="non-scaling-stroke"/>
+      <g id="world"><g id="planLayer"></g><g id="overlay"></g></g>
+    </svg>
+    <div class="hint" id="hint"></div>
+    <div class="empty" id="empty" hidden>
+      <h2>Start your plan</h2>
+      <p>Add a room from the list on the left, or begin from a template.</p>
+      <button class="btn primary" id="emptyTemplates">Choose a template</button>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <aside class="right" id="right" aria-label="Details">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="sel" class="on">Selection</button>
+      <button role="tab" data-tab="rooms">Rooms</button>
+      <button role="tab" data-tab="cost">Cost</button>
+      <button role="tab" data-tab="checks">Checks <span class="badge" id="checkBadge"></span></button>
+    </nav>
+    <div class="pane" id="pane-sel"></div>
+    <div class="pane" id="pane-rooms" hidden></div>
+    <div class="pane" id="pane-cost" hidden></div>
+    <div class="pane" id="pane-checks" hidden></div>
+  </aside>
+</main>
+
+<dialog id="dlgTemplates" aria-labelledby="dlgTitle">
+  <form method="dialog" class="dlg">
+    <div class="dlg-head"><h2 id="dlgTitle">Start a plan</h2><button value="cancel" class="icon" aria-label="Close">&times;</button></div>
+    <p class="muted">This replaces what is on screen. You can press Undo to get it back, or save it as a file first.</p>
+    <div class="tpl-grid" id="tplGrid"></div>
+  </form>
+</dialog>
+<input type="file" id="fileIn" accept=".json,application/json" hidden>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/app/editor.js"></script>
+</body>
+</html>

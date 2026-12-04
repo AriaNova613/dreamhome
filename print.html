@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Print view - Everhall Plan</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<style>
+  :root { --ink: #1d2321; --muted: #69706d; --line: #e3e0d8; --accent: #1f3a34; --err: #b0261c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: #f6f4ef; }
+  .bar { display: flex; gap: 10px; align-items: center; padding: 12px 20px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; }
+  .bar a { color: var(--accent); }
+  .bar button { margin-left: auto; background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .sheet { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 18px; }
+  .sheet svg { width: 100%; height: auto; display: block; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; } td.n, th.n { text-align: right; }
+  tfoot td { font-weight: 700; }
+  .disc { color: var(--err); font-weight: 700; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  @media print {
+    @page { size: landscape; margin: 10mm; }
+    body { background: #fff; } .bar { display: none; } main { max-width: none; padding: 0; }
+    .sheet { border: 0; padding: 0; margin: 0 0 8mm; break-inside: avoid; } .plan { break-after: page; }
+    .grid2 { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="bar"><a href="app.html">Back to editor</a><span class="muted" id="sub"></span><button onclick="window.print()">Print</button></div>
+<main id="out"><p>Loading...</p></main>
+<script type="module">
+import { computeModel } from './js/core/model.js';
+import { planSvg, DISCLAIMER } from './js/core/svg.js';
+import { scheduleRows } from './js/core/dxf.js';
+import { runChecks } from './js/core/checks.js';
+import { estimate, TIERS } from './js/core/cost.js';
+import { fmtLen, fmtArea, fmtMoney } from './js/core/units.js';
+import { planFromUrl, getUnits } from './js/app/storage.js';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const out = document.getElementById('out'), units = getUnits();
+const { plan } = planFromUrl();
+if (!plan || !plan.rooms.length) out.innerHTML = '<div class="sheet"><p>There is no plan to print yet. <a href="app.html">Open the editor</a>.</p></div>';
+else {
+  const m = computeModel(plan), e = estimate(m, plan.cost), checks = runChecks(plan, m).filter(c => c.level !== 'info');
+  document.title = `${plan.meta.title} - print - Everhall Plan`;
+  document.getElementById('sub').textContent = plan.meta.title;
+  const rows = scheduleRows(plan, m);
+  out.innerHTML = `<section class="sheet plan">${planSvg(plan, m, { units, date: new Date().toISOString().slice(0, 10) })}</section>
+  <section class="sheet"><h1>${esc(plan.meta.title)}</h1><p class="disc">${DISCLAIMER}.</p>
+    <div class="grid2"><div><h2>Room schedule</h2><table><thead><tr><th>Room</th><th>Size</th><th class="n">Area</th><th class="n">Ceiling</th><th>Floor</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${esc(r.name)}${r.heated ? '' : ' <span class="muted">(unheated)</span>'}</td><td>${fmtLen(r.w, units)} x ${fmtLen(r.d, units)}</td><td class="n">${fmtArea(r.area, units)}</td><td class="n">${fmtLen(r.h, units)}</td><td>${esc(r.floor)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">Heated living area</td><td class="n">${fmtArea(m.living, units)}</td><td colspan="2"></td></tr>${m.garageA ? `<tr><td colspan="2">Garage / unheated</td><td class="n">${fmtArea(m.garageA, units)}</td><td colspan="2"></td></tr>` : ''}</tfoot></table>
+      <p class="muted">Areas to wall centrelines.</p></div>
+    <div><h2>Rough cost (planning guide, not a quote)</h2><table><tbody>
+      <tr><td>Finish level</td><td class="n">${TIERS[plan.cost.tier]} at ${fmtMoney(e.rate)}/sf</td></tr>
+      <tr><td>Garage rate</td><td class="n">${fmtMoney(plan.cost.garageRate)}/sf</td></tr>
+      <tr><td>Hard cost</td><td class="n">${fmtMoney(e.hard)}</td></tr>
+      <tr><td>Soft-cost multiplier</td><td class="n">x ${plan.cost.soft}</td></tr>
+      <tr><td><b>All-in range (±25%)</b></td><td class="n"><b>${fmtMoney(e.low)} – ${fmtMoney(e.high)}</b></td></tr></tbody></table>
+      <p class="muted">CAD dollars. Editable assumptions; land, site servicing and furnishings are not included. Get real quotes before relying on any figure.</p>
+      <h2 style="margin-top:16px">Plan check notes</h2>${checks.length ? `<ul>${checks.map(c => `<li>${esc(c.msg)}</li>`).join('')}</ul>` : '<p class="muted">None of the simple advisory checks fired.</p>'}
+      <p class="muted">Advisory rules of thumb only; they do not confirm building-code compliance.</p></div></div></section>`;
+}
+</script>
+</body>
+</html>
