@@ -59,6 +59,22 @@
   </div>
 </div></section>
 
+<section class="block" id="site"><div class="wrap sitesec">
+  <div>
+    <h2>Plan the whole lot, too</h2>
+    <p class="sub">Switch the editor to <b>Site</b> mode to place the house on its lot.</p>
+    <ul class="ticks">
+      <li>Draw the lot (any shape), set north, the street side and your setbacks; see the buildable area and lot coverage.</li>
+      <li>Add a driveway, paths, patio or deck, lawn, garden beds, trees, hedges, fences, a pool or a shed.</li>
+      <li>Start from grass, meadow or woods, draw clearings, and see the cleared area in acres.</li>
+      <li>Trace over an image of your lot that you have the right to use, scaled with two clicks. It stays in your file.</li>
+      <li>Walk the whole lot in 3D and export a dimensioned site plan.</li>
+    </ul>
+  </div>
+  <figure class="hero-art" style="margin:0"><div id="sitePlan" role="img" aria-label="Example site plan: wooded lot with a clearing, driveway and pool"></div>
+    <figcaption class="cap"><span id="siteCap">Example site plan</span><span>Concept only</span></figcaption></figure>
+</div></section>
+
 <section class="block"><div class="wrap privacy">
   <div class="card"><h3>Your plan stays with you</h3>
     <ul><li>No account, no tracking, no cookies, no server.</li><li>Your work autosaves in this browser only.</li><li>Save a project file to keep a copy or move to another device.</li></ul></div>
@@ -73,7 +89,10 @@
 import { TEMPLATES } from './js/core/templates.js';
 import { computeModel } from './js/core/model.js';
 import { planBody } from './js/core/svg.js';
-import { fmtArea } from './js/core/units.js';
+import { fmtArea, fmtLand } from './js/core/units.js';
+import { siteBody } from './js/core/sitesvg.js';
+import { houseTransform, siteMetrics } from './js/core/site.js';
+import { bbox } from './js/core/geom.js';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const svgOf = (p, m, labels) => { const [x0, y0, x1, y1] = m.bounds, pad = 2; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}" font-family="Arial, Helvetica, sans-serif" aria-hidden="true">${planBody(p, m, { labels })}</svg>`; };
 const cards = [];
@@ -81,11 +100,16 @@ for (const [key, t] of Object.entries(TEMPLATES)) {
   const p = t.make(), m = computeModel(p);
   const beds = p.rooms.filter(r => r.type === 'bedroom' || r.type === 'primary').length;
   cards.push(`<article class="tpl"><div class="thumb">${svgOf(p, m, false)}</div><h3>${esc(t.title)}</h3>
-    <div class="meta">${fmtArea(m.living)} · ${beds} bed${m.garageA ? ' · garage' : ''}</div><p>${esc(t.blurb)}</p>
+    <div class="meta">${fmtArea(m.living)} · ${beds} bed${m.garageA ? ' · garage' : ''} · site plan included</div><p>${esc(t.blurb)}</p>
     <div class="acts"><a class="btn primary" href="app.html?template=${key}">Open in editor</a><a class="btn ghost" href="walk.html?template=${key}" target="_blank" rel="noopener">Walk through</a></div></article>`);
   if (key === 'family3') { document.getElementById('heroPlan').innerHTML = svgOf(p, m, true); document.getElementById('heroCap').textContent = `${t.title}, ${fmtArea(m.living)}`; }
 }
 document.getElementById('tpls').innerHTML = cards.join('');
+{ // site preview
+  const p = TEMPLATES.home4.make(), m = computeModel(p), b = siteBody(p, m), [x0, y0, x1, y1] = bbox(p.site.lot);
+  document.getElementById('sitePlan').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0 - 4} ${y0 - 4} ${x1 - x0 + 8} ${y1 - y0 + 8}" font-family="Arial, Helvetica, sans-serif" aria-hidden="true">${b.defs}${b.ground}<g transform="${houseTransform(p.site.house)}">${planBody(p, m, { labels: false, furniture: false })}</g>${b.top}</svg>`;
+  document.getElementById('siteCap').textContent = `Wooded lot, ${fmtLand(siteMetrics(p, m).lotArea)}`;
+}
 </script>
 </body>
 </html>

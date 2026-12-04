@@ -4,6 +4,8 @@
 // windows:  [roomId, side, start, width, sill, head]
 // furniture [catalogue key, x0, y0, x1, y1, facing]
 import { emptyPlan, roomEdge } from './plan.js';
+import { defaultSite, newItem } from './site.js';
+import { rectPts } from './geom.js';
 import { ROOM_TYPES, FURNITURE } from './presets.js';
 
 function build(t) {
@@ -26,6 +28,18 @@ function build(t) {
     const c = FURNITURE[kind];
     p.furn.push({ id: 'f' + (++f), kind, type: c.type, r: [x0, y0, x1, y1], d: d || c.dir || 'S', opt: { ...(c.opt || {}) } });
   }
+  // site: default lot around the house, then the template's landscape
+  const ts = t.site || {};
+  p.site = defaultSite(p.rooms, ts.margin);
+  if (ts.cover) p.site.cover = ts.cover;
+  if (ts.seed) p.site.seed = ts.seed;
+  let si = 0;
+  for (const [kind, geo, extra] of ts.items || []) {
+    const it = { id: 's' + (++si), ...newItem(kind, 0, 0, extra) };
+    if (kind === 'tree') { it.x = geo[0]; it.y = geo[1]; } else it.pts = geo.length === 4 && typeof geo[0] === 'number' ? rectPts(...geo) : geo;
+    p.site.items.push(it);
+  }
+  for (const r of ts.clears || []) p.site.clears.push({ id: 'c' + (++si), pts: rectPts(...r) });
   return p;
 }
 
@@ -63,6 +77,14 @@ const T1 = {
     ['dining6', 44, 4.7, 50, 8.2],
     ['rug', 35, 17, 45, 25.5], ['sofa', 36.5, 23, 43.5, 26, 'N'], ['coffee', 38, 20, 42, 22], ['armchair', 46, 18, 49, 21, 'W'], ['media', 37, 14, 43, 15.5, 'S'],
   ],
+  site: {
+    cover: 'grass',
+    items: [
+      ['path', [[23.75, 28], [23.75, 57]]], ['driveway', [32, 38, 42, 57]], ['patio', [53, 14, 65, 26]],
+      ['bed', [0, 28.5, 18, 31.5]], ['lawn', [-15, 34, 18, 52]], ['fence', [[-19, -34], [71, -34]]],
+      ['tree', [-10, 45]], ['tree', [62, 45], { type: 'conifer' }], ['tree', [60, -25]],
+    ],
+  },
 };
 
 const T2 = {
@@ -101,6 +123,14 @@ const T2 = {
     ['shelves', 53.3, 10.3, 63.7, 11.6], ['shelves', 53.3, 14.4, 57.5, 15.7],
     ['vanity', 53.3, 1, 55.3, 7], ['shower', 60.2, 0.3, 63.7, 4.3, 'W'], ['toilet', 56, 0.3, 57.7, 2.8, 'S'],
   ],
+  site: {
+    cover: 'grass',
+    items: [
+      ['path', [[21.75, 35], [21.75, 64]]], ['driveway', [48, 40, 60, 64]], ['patio', [30, 35, 44, 45], { mat: 'deck' }],
+      ['lawn', [-14, 38, 16, 58]], ['hedge', [[-18, -30], [-18, 55]]], ['fence', [[-19, -34], [83, -34]]],
+      ['tree', [-8, 48]], ['tree', [70, 50], { type: 'conifer' }], ['tree', [30, -22]], ['tree', [70, -22], { type: 'conifer' }],
+    ],
+  },
 };
 
 const T3 = {
@@ -149,6 +179,15 @@ const T3 = {
     ['shower', 76, 22.3, 79.7, 26.3, 'W'], ['tub', 74.7, 29.1, 79.7, 31.77], ['vanity', 68.3, 27.5, 70.3, 31.5], ['toilet', 72.3, 22.3, 74, 24.8, 'S'],
     ['shelves', 70.8, 32.3, 79.7, 33.6], ['shelves', 70.8, 42.4, 79.7, 43.7], ['shelves', 78.4, 34, 79.7, 42],
   ],
+  site: {
+    cover: 'wooded', seed: 7, margin: { front: 60, rear: 70, side: 40, sideR: 60 },
+    clears: [[-22, -40, 128, 58]],
+    items: [
+      ['driveway', [[92.5, 2], [112, 2], [112, 104], [100, 104], [100, 20], [92.5, 20]]],
+      ['path', [[23.75, 45], [23.75, 58], [99.5, 58]]], ['patio', [38, 45, 54, 55]], ['lawn', [-8, 46, 18, 55]],
+      ['pool', [30, -30, 62, -14]], ['shed', [-8, -20, 2, -10]], ['fence', [[-39, -69], [151, -69]]], ['hedge', [[-20, -36], [-20, 56]]],
+    ],
+  },
 };
 
 export const TEMPLATES = {

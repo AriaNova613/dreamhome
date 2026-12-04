@@ -9,6 +9,9 @@ import { TEMPLATES } from '../core/templates.js';
 import { ftin, fmtLen, fmtArea, fmtAreaShort, fmtMoney, snap } from '../core/units.js';
 import { planFromUrl, saveAutosave, getUnits, setUnits } from './storage.js';
 import { exportPlan } from './exports.js';
+import { createSiteEditor, PALETTE as SITE_PALETTE } from './site-editor.js';
+import { houseToSite, siteMetrics } from '../core/site.js';
+import { fmtLand } from '../core/units.js';
 
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -20,8 +23,11 @@ const MIN_ROOM = 1.5;
 const S = {
   plan: null, model: null, checks: [], sel: null, tool: 'select', units: getUnits(),
   view: { x0: -10, y0: -10, s: 10 }, past: [], future: [], hover: null, flash: null, flashUntil: 0, tab: 'sel',
+  mode: 'house', siteSel: null, vert: null, calib: null, draw: null,
 };
 const cv = $('cv'), world = $('world'), planLayer = $('planLayer'), overlay = $('overlay');
+const SE = createSiteEditor({ S, $, cv, change, snapshot, renderCanvas, renderOverlay, renderPanels: () => renderPanels(), liveRefresh, setHint, toast, rect, showTab, setTool, ensureVisible, closeDrawers, nextId: p => nextId(S.plan, p) });
+const SITE_CODES = new Set(['house-lot', 'setback', 'item-outside', 'clear-outside', 'driveway-street', 'no-driveway', 'coverage', 'tree-cleared', 'tree-house', 'no-envelope', 'lot']);
 
 function init() {
   const { plan, source, key } = planFromUrl();
@@ -31,6 +37,7 @@ function init() {
     history.replaceState(null, '', location.pathname);
     toast(`Loaded the "${TEMPLATES[key].title}" template.${prev && prev.rooms.length ? ' Undo brings back your previous plan.' : ''}`);
   } else S.plan = plan || emptyPlan();
+  if (S.plan.site && S.plan.site.ground && S.plan.site.ground.omitted) setTimeout(() => toast('Your ground image was too big for browser storage and was not kept. Open your saved project file to get it back.', true), 600);
   S.model = computeModel(S.plan); S.checks = runChecks(S.plan, S.model);
   buildPalettes(); bindUi(); setTool('select');
   refresh(true); fitView();
@@ -45,8 +52,8 @@ function pushHistory(prev) { S.past.push(prev); if (S.past.length > 150) S.past.
 function change(fn, keepSel = true) { const prev = snapshot(); fn(S.plan); pushHistory(prev); if (!keepSel) S.sel = null; refresh(); }
 function undo() { if (!S.past.length) return; S.future.push(snapshot()); S.plan = S.past.pop(); validateSel(); refresh(); }
 function redo() { if (!S.future.length) return; S.past.push(snapshot()); S.plan = S.future.pop(); validateSel(); refresh(); }
-function replacePlan(p, msg) { pushHistory(snapshot()); S.plan = p; S.sel = null; refresh(); fitView(); if (msg) toast(msg); }
-function validateSel() { if (S.sel && !findSel()) S.sel = null; }
+function replacePlan(p, msg) { pushHistory(snapshot()); S.plan = p; S.sel = null; S.siteSel = null; S.vert = null; refresh(); fitView(); if (msg) toast(msg); }
+function validateSel() { if (S.sel && !findSel()) S.sel = null; const ss = S.siteSel; if (ss && ss.id && !S.plan.site.items.some(i => i.id === ss.id) && !S.plan.site.clears.some(i => i.id === ss.id)) S.siteSel = null; if (ss && ss.kind === 'ground' && !S.plan.site.ground) S.siteSel = null; S.vert = null; }
 function findSel() {
   if (!S.sel) return null;
   const list = S.sel.kind === 'room' ? S.plan.rooms : S.sel.kind === 'opening' ? S.plan.openings : S.plan.furn;
@@ -69,7 +76,7 @@ function rect() { return cv.getBoundingClientRect(); }
 function toPlan(e) { const b = rect(); return { x: S.view.x0 + (e.clientX - b.left) / S.view.s, y: S.view.y0 + (e.clientY - b.top) / S.view.s }; }
 function fitView() {
   const b = rect(); if (!b.width) return;
-  let [x0, y0, x1, y1] = S.plan.rooms.length ? S.model.bounds : [0, 0, 40, 30];
+  let [x0, y0, x1, y1] = S.mode === 'site' ? SE.lotBox() : S.plan.rooms.length ? S.model.bounds : [0, 0, 40, 30];
   const padL = 30, padT = 70, padB = 50, padR = 30;
   const s = Math.max(1.5, Math.min(60, Math.min((b.width - padL - padR) / (x1 - x0 + 4), (b.height - padT - padB) / (y1 - y0 + 4))));
   S.view.s = s;
@@ -107,10 +114,12 @@ function renderCanvas() {
   const v = S.view;
   world.setAttribute('transform', `matrix(${v.s} 0 0 ${v.s} ${r3(-v.x0 * v.s)} ${r3(-v.y0 * v.s)})`);
   renderGrid();
-  planLayer.innerHTML = planBody(S.plan, S.model, { units: S.units });
+  SE.render();
+  if (S.mode !== 'site') planLayer.innerHTML = planBody(S.plan, S.model, { units: S.units });
   renderOverlay();
 }
 function renderOverlay() {
+  if (S.mode === 'site') { overlay.innerHTML = SE.overlay(); return; }
   const v = S.view, px = n => n / v.s, o = [];
   const sw = 'vector-effect="non-scaling-stroke"';
   // problems: rooms and openings involved in errors
@@ -271,6 +280,7 @@ cv.addEventListener('pointerdown', e => {
   if (pointers.size > 2) return;
   const p = toPlan(e);
   if (e.button === 1 || e.button === 2 || spaceDown) { startPan(e); return; }
+  if (S.mode === 'site') { const d = SE.down(e, p); if (d) drag = d; else if (S.tool === 'select') startPan(e); return; }
   if (S.tool === 'door' || S.tool === 'window') {
     const pl = placement(p, S.tool);
     if (pl && pl.ok) {
@@ -331,6 +341,7 @@ cv.addEventListener('pointermove', e => {
     const px0 = drag.x0 + (drag.mx - bx.left) / drag.s, py0 = drag.y0 + (drag.my - bx.top) / drag.s;
     S.view.s = s; S.view.x0 = px0 - (mx - bx.left) / s; S.view.y0 = py0 - (my - bx.top) / s; renderCanvas(); return;
   }
+  if (drag.kind.startsWith('site-')) { SE.move(drag, p); return; }
   if (drag.kind === 'room') {
     const r = S.plan.rooms.find(q => q.id === drag.id), dx = snap(p.x - drag.start.x), dy = snap(p.y - drag.start.y);
     if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) * S.view.s < 4) return;
@@ -372,9 +383,10 @@ cv.addEventListener('pointercancel', endPointer);
 cv.addEventListener('pointerleave', () => { if (!drag && S.hover) { S.hover = null; renderOverlay(); } });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
-cv.addEventListener('dblclick', e => { const r = hitRoom(toPlan(e)); if (r && S.tool === 'select') { select('room', r.id); showTab('sel'); const n = document.querySelector('#pane-sel input[data-f=name]'); if (n) { n.focus(); n.select(); } } });
+cv.addEventListener('dblclick', e => { if (S.mode === 'site') return; const r = hitRoom(toPlan(e)); if (r && S.tool === 'select') { select('room', r.id); showTab('sel'); const n = document.querySelector('#pane-sel input[data-f=name]'); if (n) { n.focus(); n.select(); } } });
 
 function hover(p) {
+  if (S.mode === 'site') { SE.hover(p); return; }
   let h = null;
   if (S.tool === 'door' || S.tool === 'window') h = placement(p, S.tool);
   else if (S.tool === 'open') h = sharedEdge(p);
@@ -395,10 +407,11 @@ function setTool(t) {
   S.tool = t; S.hover = null; S.hoverKey = null;
   document.querySelectorAll('.tool[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   cv.setAttribute('class', 'tool-' + t); cv.style.cursor = '';
-  setHint({ door: 'Click a wall to add a door. Esc to finish.', window: 'Click an outside wall to add a window. Esc to finish.', open: 'Click the wall between two rooms to open it up (no wall) or close it again.', select: '' }[t]);
+  setHint({ door: 'Click a wall to add a door. Esc to finish.', window: 'Click an outside wall to add a window. Esc to finish.', open: 'Click the wall between two rooms to open it up (no wall) or close it again.', select: '', image: 'Drag anywhere to move the ground image. Esc when done.', calib: 'Click the first of two points whose real distance you know.', draw: 'Click to outline the clearing; click the first point or press Enter to finish.' }[t] || '');
   renderOverlay();
 }
 function deleteSel() {
+  if (S.mode === 'site') { SE.del(); return; }
   const it = findSel(); if (!it) return;
   const { kind, id } = S.sel;
   change(plan => {
@@ -462,6 +475,7 @@ function duplicateSel() {
   }
 }
 function nudge(dx, dy) {
+  if (S.mode === 'site') { SE.nudge(dx, dy); return; }
   const it = findSel(); if (!it) return;
   change(plan => {
     if (S.sel.kind === 'room') {
@@ -485,6 +499,7 @@ const opts = (obj, cur) => Object.entries(obj).map(([k, v]) => `<option value="$
 const inch = v => Math.round(v * 12 * 10) / 10;
 
 function renderSel() {
+  if (S.mode === 'site') { SE.panel($('pane-sel')); return; }
   const el = $('pane-sel'), it = findSel();
   if (!it) {
     el.innerHTML = `<h2>${S.plan.rooms.length ? 'Nothing selected' : 'Welcome'}</h2>
@@ -538,6 +553,7 @@ function renderSel() {
 }
 // property edits (delegated)
 $('pane-sel').addEventListener('change', e => {
+  if (S.mode === 'site') { SE.panelChange(e.target); return; }
   const t = e.target, it = findSel(); if (!it) return;
   const f = t.dataset.f, v = t.type === 'number' ? parseFloat(t.value) : t.value;
   if (t.dataset.open) { const other = t.dataset.open; change(plan => { const i = plan.open.findIndex(q => (q[0] === it.id && q[1] === other) || (q[1] === it.id && q[0] === other)); if (t.checked && i < 0) plan.open.push([it.id, other]); if (!t.checked && i >= 0) plan.open.splice(i, 1); }); return; }
@@ -564,6 +580,7 @@ $('pane-sel').addEventListener('change', e => {
   });
 });
 $('pane-sel').addEventListener('click', e => {
+  if (S.mode === 'site') { const a = e.target.closest('[data-sa]'); if (a) SE.panelClick(a); return; }
   const a = e.target.closest('[data-act]'); if (!a) return; const it = findSel(); if (!it) return;
   const act = a.dataset.act;
   if (act === 'del') deleteSel();
@@ -604,6 +621,7 @@ function renderCost() {
     ${field('Garage', numIn('garage', c.garageRate, 5, 0), '$/sf')}
     ${field('Soft costs ×', numIn('soft', c.soft, 0.05, 1, 5), '')}
     <p class="note">The soft-cost multiplier covers design, engineering, permits, contingency and tax on top of construction. Rates vary a lot by region, site, foundation, design complexity and market; get real quotes before you rely on any number.</p>
+    ${SE.costHtml(numIn, field)}
     <div class="btn-row"><button data-act="cost-reset">Reset to defaults</button></div>`;
 }
 $('pane-cost').addEventListener('click', e => {
@@ -611,7 +629,10 @@ $('pane-cost').addEventListener('click', e => {
   if (e.target.closest('[data-act=cost-reset]')) change(plan => { plan.cost = clonePlan(DEFAULT_COST); });
 });
 $('pane-cost').addEventListener('change', e => {
-  const f = e.target.dataset.f, v = parseFloat(e.target.value); if (!f || !isFinite(v)) { renderCost(); return; }
+  const f = e.target.dataset.f;
+  if (f === 'site-on') { change(plan => { plan.cost.site.on = e.target.checked; }); return; }
+  const v = parseFloat(e.target.value); if (!f || !isFinite(v)) { renderCost(); return; }
+  if (f.startsWith('site-')) { change(plan => { plan.cost.site[f.slice(5)] = Math.max(0, v); }); return; }
   change(plan => { if (f.startsWith('rate-')) plan.cost.rates[f.slice(5)] = Math.max(0, v); else if (f === 'garage') plan.cost.garageRate = Math.max(0, v); else if (f === 'soft') plan.cost.soft = Math.max(1, Math.min(5, v)); });
 });
 
@@ -619,11 +640,13 @@ function renderChecks() {
   const list = S.checks, errs = list.filter(c => c.level === 'error').length, warns = list.filter(c => c.level === 'warn').length;
   const b = $('checkBadge'); b.textContent = errs + warns || ''; b.className = 'badge' + (errs ? ' err' : warns ? ' warn' : '');
   $('pane-checks').innerHTML = `<h2>Plan checks</h2><p class="note">Plain-language rules of thumb to catch slips. They do <b>not</b> confirm building-code compliance; a designer, architect or building official must review real plans.</p>
-    <div style="margin-top:10px">${list.length ? list.map(c => `<div class="check ${c.level}"${c.rooms && c.rooms.length ? ` data-rooms="${esc(c.rooms.join(','))}"` : ''}${c.openings && c.openings.length ? ` data-op="${esc(c.openings[0])}"` : ''}><span class="ic">${c.level === 'error' ? '!' : c.level === 'warn' ? '!' : 'i'}</span><span>${esc(c.msg)}</span></div>`).join('') : '<p class="note">Nothing to flag.</p>'}</div>
+    <div style="margin-top:10px">${list.length ? list.map(c => `<div class="check ${c.level}"${c.rooms && c.rooms.length ? ` data-rooms="${esc(c.rooms.join(','))}"` : ''}${c.openings && c.openings.length ? ` data-op="${esc(c.openings[0])}"` : ''}${c.site && c.site.length ? ` data-site="${esc(c.site.join(','))}"` : ''}${SITE_CODES.has(c.code) ? ` data-code="${esc(c.code)}" data-rooms="${esc((c.rooms || []).join(','))}"` : ''}><span class="ic">${c.level === 'error' ? '!' : c.level === 'warn' ? '!' : 'i'}</span><span>${esc(c.msg)}</span></div>`).join('') : '<p class="note">Nothing to flag.</p>'}</div>
     ${!errs && !warns && S.plan.rooms.length ? '<p class="note">No warnings. That only means none of these simple checks fired.</p>' : ''}`;
 }
 $('pane-checks').addEventListener('click', e => {
   const c = e.target.closest('.check'); if (!c) return;
+  if (c.dataset.code) { if (c.dataset.code === 'lot' || c.dataset.code === 'coverage' || c.dataset.code === 'no-envelope' || c.dataset.code === 'no-driveway') { setMode('site'); S.siteSel = { kind: 'lot' }; renderPanels(); showTab('sel'); return; } setMode('site'); SE.selectFromCheck({ site: (c.dataset.site || '').split(',').filter(Boolean) }); renderPanels(); return; }
+  if (S.mode === 'site') setMode('house');
   const ids = (c.dataset.rooms || '').split(',').filter(Boolean);
   if (c.dataset.op && S.plan.openings.some(o => o.id === c.dataset.op)) S.sel = { kind: 'opening', id: c.dataset.op };
   else if (ids.length) S.sel = { kind: 'room', id: ids[0] };
@@ -638,8 +661,10 @@ $('pane-checks').addEventListener('click', e => {
 
 function renderStatus() {
   const m = S.model, errs = S.checks.filter(c => c.level === 'error').length;
+  const saveMsg = S.saved === false ? 'Not saved (browser storage blocked or full) - use Save file' : S.saved === 'no-image' ? 'Autosaved without the ground image (too big) - use Save file' : 'Autosaved in this browser';
+  if (S.mode === 'site') { const sm = siteMetrics(S.plan, m); $('status').innerHTML = `<span>Lot <b>${fmtLand(sm.lotArea, S.units)}</b></span><span>Coverage <b>${sm.coverage.toFixed(1)}%</b></span>${sm.cleared ? `<span>Cleared <b>${fmtLand(sm.cleared, S.units)}</b></span>` : ''}<span class="muted">${saveMsg}</span><span class="disc">Concept only - not for construction or permit</span>`; return; }
   $('status').innerHTML = `<span>Heated <b>${fmtArea(m.living, S.units)}</b></span>${m.garageA ? `<span>Garage <b>${fmtArea(m.garageA, S.units)}</b></span>` : ''}<span>${S.plan.rooms.length} rooms</span>
-    ${errs ? `<span class="pill" data-go="checks">${errs} problem${errs > 1 ? 's' : ''}</span>` : ''}<span class="muted">${S.saved === false ? 'Not saved (browser storage blocked) - use Save file' : 'Autosaved in this browser'}</span><span class="disc">Concept only - not for construction or permit</span>`;
+    ${errs ? `<span class="pill" data-go="checks">${errs} problem${errs > 1 ? 's' : ''}</span>` : ''}<span class="muted">${saveMsg}</span><span class="disc">Concept only - not for construction or permit</span>`;
 }
 $('status').addEventListener('click', e => { if (e.target.closest('[data-go=checks]')) { showTab('checks'); openRight(); } });
 
@@ -649,12 +674,16 @@ function buildPalettes() {
   $('furnPalette').innerHTML = Object.entries(FURNITURE).map(([k, f]) => `<button data-furn="${k}">${esc(f.label)}</button>`).join('');
   $('roomPresets').addEventListener('click', e => { const b = e.target.closest('[data-room]'); if (b) addRoom(b.dataset.room); });
   $('furnPalette').addEventListener('click', e => { const b = e.target.closest('[data-furn]'); if (b) addFurniture(b.dataset.furn); });
+  $('sitePalette').innerHTML = SITE_PALETTE.map(([k, l]) => `<button data-siteadd="${k}">${esc(l)}</button>`).join('');
+  $('sitePalette').addEventListener('click', e => { const b = e.target.closest('[data-siteadd]'); if (b) SE.add(b.dataset.siteadd); });
+  $('drawClear').onclick = () => { if (S.mode !== 'site') setMode('site'); S.draw = { pts: [] }; setTool('draw'); closeDrawers(); };
   const thumb = p => { const m = computeModel(p), [x0, y0, x1, y1] = m.bounds; return `<svg viewBox="${x0 - 2} ${y0 - 2} ${x1 - x0 + 4} ${y1 - y0 + 4}" font-family="Arial, sans-serif">${planBody(p, m, { labels: false })}</svg>`; };
   $('tplGrid').innerHTML = Object.entries(TEMPLATES).map(([k, t]) => { const p = t.make(), m = computeModel(p); return `<button class="tpl" value="${k}">${thumb(p)}<b>${esc(t.title)}</b><span>${fmtArea(m.living, 'imperial')}${m.garageA ? ' + garage' : ''} · ${esc(t.blurb)}</span></button>`; }).join('')
     + `<button class="tpl" value="blank"><svg viewBox="0 0 40 24"><rect x="1" y="1" width="38" height="22" fill="none" stroke="#bbb" stroke-dasharray="1 1" stroke-width=".3"/></svg><b>Blank plan</b><span>Start from nothing and add rooms yourself.</span></button>`;
 }
 function bindUi() {
   document.querySelectorAll('.tool[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
   $('zIn').onclick = () => zoomAt(1.25); $('zOut').onclick = () => zoomAt(0.8); $('zFit').onclick = fitView;
   $('bUndo').onclick = undo; $('bRedo').onclick = redo;
   const dlg = $('dlgTemplates');
@@ -681,8 +710,8 @@ function bindUi() {
   document.addEventListener('click', () => menu.classList.remove('open'));
   menu.querySelectorAll('[data-export]').forEach(b => b.onclick = async () => {
     menu.classList.remove('open');
-    if (!S.plan.rooms.length) { toast('Add some rooms first.', true); return; }
-    try { await exportPlan(b.dataset.export, S.plan, S.units); if (b.dataset.export !== 'print') toast('Export ready in your downloads.'); }
+    if (!S.plan.rooms.length && !b.dataset.export.startsWith('site')) { toast('Add some rooms first.', true); return; }
+    try { S.saved = saveAutosave(S.plan); await exportPlan(b.dataset.export, S.plan, S.units); if (b.dataset.export !== 'print') toast('Export ready in your downloads.'); }
     catch (err) { toast(err.message, true); }
   });
   $('bWalk').addEventListener('click', e => { if (!S.plan.rooms.length) { e.preventDefault(); toast('Add some rooms first.', true); return; } S.saved = saveAutosave(S.plan); });
@@ -694,6 +723,14 @@ function bindUi() {
   addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; cv.classList.remove('panning'); } });
   addEventListener('beforeunload', () => saveAutosave(S.plan));
 }
+// House / Site mode switch
+function setMode(m) {
+  if (S.mode === m) return;
+  S.mode = m; S.sel = null; S.siteSel = null; S.vert = null; S.calib = null; S.draw = null; S.hover = null;
+  document.body.dataset.mode = m;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  setTool('select'); renderPanels(); fitView();
+}
 function closeDrawers() { $('left').classList.remove('open'); }
 function openRight() { if (matchMedia('(max-width: 960px)').matches) $('right').classList.add('open'); }
 function onKey(e) {
@@ -702,13 +739,15 @@ function onKey(e) {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
-  if (mod && k === 'd') { e.preventDefault(); duplicateSel(); return; }
+  if (mod && k === 'd') { e.preventDefault(); if (S.mode === 'site') { const b = document.querySelector('#pane-sel [data-sa=dup]'); if (b) b.click(); } else duplicateSel(); return; }
   if (mod && k === 's') { e.preventDefault(); $('bSave').click(); return; }
   if (mod) return;
   if (e.code === 'Space') { spaceDown = true; e.preventDefault(); return; }
+  if (S.mode === 'site' && SE.key(e, k)) { e.preventDefault(); return; }
   if (k === 'delete' || k === 'backspace') { e.preventDefault(); deleteSel(); return; }
-  if (k === 'escape') { if (S.tool !== 'select') setTool('select'); else select(null); return; }
-  if (k === 'v') setTool('select'); else if (k === 'd') setTool('door'); else if (k === 'w') setTool('window'); else if (k === 'o') setTool('open'); else if (k === 'f') fitView();
+  if (k === 'escape') { if (S.tool !== 'select') setTool('select'); else if (S.mode === 'site') { S.siteSel = null; S.vert = null; renderOverlay(); renderPanels(); } else select(null); return; }
+  if (k === 'v') setTool('select'); else if (S.mode === 'site') { if (k === 'f') fitView(); }
+  else if (k === 'd') setTool('door'); else if (k === 'w') setTool('window'); else if (k === 'o') setTool('open'); else if (k === 'f') fitView();
   else if (k === 'r') { const it = findSel(); if (it && S.sel.kind === 'furn') change(() => rotateFurn(it)); }
   else if (k.startsWith('arrow')) { e.preventDefault(); const d = 0.5; nudge(k === 'arrowleft' ? -d : k === 'arrowright' ? d : 0, k === 'arrowup' ? -d : k === 'arrowdown' ? d : 0); }
 }
@@ -716,4 +755,4 @@ let toastT = 0;
 function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.className = 'toast', err ? 4200 : 2800); }
 
 init();
-window.__everhall = { S, refresh, select, setTool, addRoom, addFurniture, fitView, undo, redo, change };
+window.__everhall = { S, refresh, select, setTool, setMode, addRoom, addFurniture, fitView, undo, redo, change, SE };

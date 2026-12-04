@@ -3,6 +3,7 @@
 import { ROOM_TYPES, CLOSET_TYPES, BEDROOM_TYPES } from './presets.js';
 import { neighbours, isOpenPair } from './plan.js';
 import { ftin } from './units.js';
+import { runSiteChecks } from './site.js';
 
 export const MIN_DOOR = 2 + 8 / 12;   // 2'-8"
 export const MIN_HALL = 3;            // 3'-0"
@@ -66,6 +67,7 @@ export function runChecks(plan, model) {
     else if (o.type === 'slider') glassA += (o.b - o.a) * o.head;
   }
   if (wallA > 0) out.push({ level: 'info', code: 'glazing', msg: `Windows and glass doors are about ${Math.round(glassA / wallA * 100)}% of the heated exterior wall area (${Math.round(glassA)} of ${Math.round(wallA)} sq ft). Many homes land around 15-25%; more glass means more heat loss and gain.`, rooms: [] });
+  if (plan.site) out.push(...runSiteChecks(plan, model));
   const order = { error: 0, warn: 1, info: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);
 }

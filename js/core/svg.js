@@ -187,8 +187,9 @@ export function planSvg(plan, model, opts = {}) {
   dimH(minY - 7.5 * k, [minX, maxX], true);
   if (ys.length > 2) dimV(minX - 4 * k, ys);
   dimV(minX - 7.5 * k, [minY, maxY]);
-  // north arrow (plan north is up)
-  s.push(`<g transform="translate(${n2(VX1 - 5 * k)} ${n2(VY0 + 5 * k)}) scale(${n2(k)})"><circle r="3.2" fill="none" stroke="#333" stroke-width="0.12"/><path d="M0 -2.9 L1.2 1.8 L0 1 L-1.2 1.8 Z" fill="#222"/><text y="-3.8" font-size="1.4" font-weight="bold">N</text></g>`);
+  // north arrow (direction set in Site mode)
+  const nRot = plan.site ? plan.site.northDeg - plan.site.house.rot : 0;
+  s.push(`<g transform="translate(${n2(VX1 - 5 * k)} ${n2(VY0 + 5 * k)}) scale(${n2(k)}) rotate(${n2(nRot)})"><circle r="3.2" fill="none" stroke="#333" stroke-width="0.12"/><path d="M0 -2.9 L1.2 1.8 L0 1 L-1.2 1.8 Z" fill="#222"/><text y="-3.8" font-size="1.4" font-weight="bold">N</text></g>`);
   // title block
   R(VX0 + k, TB0, VX0 + k + TBW, TB0 + TBH, 'fill="#fff" stroke="#222" stroke-width="0.15"');
   const tx = VX0 + 2 * k, A = 'text-anchor="start"';
@@ -199,7 +200,7 @@ export function planSvg(plan, model, opts = {}) {
   T(`${beds} bedroom${beds === 1 ? '' : 's'}, ${baths} bath${baths === 1 ? '' : 's'}${powders ? ` + ${powders} powder` : ''}, ${rooms.length} heated rooms.  Single storey.  Dimensions are to wall centrelines; clear sizes are about 6 in. smaller.`, tx, TB0 + 6.4 * k, 0.9 * k, A + ' fill="#333"');
   T(`${DISCLAIMER}.`, tx, TB0 + 8.6 * k, 1.0 * k, A + ' font-weight="bold" fill="#b0261c"');
   T('Structure, foundations, energy compliance and permit drawings need a qualified designer or architect and an engineer.', tx, TB0 + 10.2 * k, 0.85 * k, A + ' fill="#b0261c"');
-  T(`Made with Everhall Plan${opts.date ? '  |  ' + opts.date : ''}  |  blue = glass  |  north is up (assumed)`, tx, TB0 + 11.8 * k, 0.8 * k, A + ' fill="#666"');
+  T(`Made with Everhall Plan${opts.date ? '  |  ' + opts.date : ''}  |  blue = glass  |  north arrow as set in Site mode`, tx, TB0 + 11.8 * k, 0.8 * k, A + ' fill="#666"');
   // scale bar
   const mStep = k > 1 ? 2 : 1, step = units === 'metric' ? mStep / 0.3048 : (k > 1 ? 10 : 5);
   s.push(`<g transform="translate(${n2(tx)} ${n2(TB0 + 13.6 * k)})">`);

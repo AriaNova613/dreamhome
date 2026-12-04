@@ -142,6 +142,18 @@ dialog::backdrop { background: rgba(20,24,22,.45); }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast.err { background: var(--err); }
 
+/* house / site modes */
+body[data-mode="house"] .site-only, body[data-mode="site"] .house-only { display: none !important; }
+.modesw { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+.modesw button { border: 0; background: #fff; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.modesw button + button { border-left: 1px solid var(--line2); }
+.modesw button.on { background: var(--brass); color: #fff; }
+.house-locked { opacity: .6; filter: grayscale(1); pointer-events: none; }
+.filebtn { display: inline-block; border: 1px solid var(--line2); background: #fff; border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+.filebtn:hover { background: #f3f2ee; }
+.field input[type=range] { width: 100%; }
+body[data-mode="site"] .stage { background: #f4f3ee; }
+
 /* tablet */
 @media (max-width: 1180px) {
   .layout { grid-template-columns: 200px 1fr 300px; }

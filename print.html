@@ -45,16 +45,20 @@ import { runChecks } from './js/core/checks.js';
 import { estimate, TIERS } from './js/core/cost.js';
 import { fmtLen, fmtArea, fmtMoney } from './js/core/units.js';
 import { planFromUrl, getUnits } from './js/app/storage.js';
+import { siteSvg } from './js/core/sitesvg.js';
+import { siteMetrics, estimateSiteCost } from './js/core/site.js';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const out = document.getElementById('out'), units = getUnits();
 const { plan } = planFromUrl();
 if (!plan || !plan.rooms.length) out.innerHTML = '<div class="sheet"><p>There is no plan to print yet. <a href="app.html">Open the editor</a>.</p></div>';
 else {
-  const m = computeModel(plan), e = estimate(m, plan.cost), checks = runChecks(plan, m).filter(c => c.level !== 'info');
+  const m = computeModel(plan), e = estimate(m, plan.cost), checks = runChecks(plan, m).filter(c => c.level !== 'info'), sm = siteMetrics(plan, m), se = estimateSiteCost(sm, plan.cost.site);
   document.title = `${plan.meta.title} - print - Everhall Plan`;
   document.getElementById('sub').textContent = plan.meta.title;
   const rows = scheduleRows(plan, m);
-  out.innerHTML = `<section class="sheet plan">${planSvg(plan, m, { units, date: new Date().toISOString().slice(0, 10) })}</section>
+  const date = new Date().toISOString().slice(0, 10);
+  out.innerHTML = `<section class="sheet plan">${planSvg(plan, m, { units, date })}</section>
+  <section class="sheet plan">${siteSvg(plan, m, { units, date })}</section>
   <section class="sheet"><h1>${esc(plan.meta.title)}</h1><p class="disc">${DISCLAIMER}.</p>
     <div class="grid2"><div><h2>Room schedule</h2><table><thead><tr><th>Room</th><th>Size</th><th class="n">Area</th><th class="n">Ceiling</th><th>Floor</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${esc(r.name)}${r.heated ? '' : ' <span class="muted">(unheated)</span>'}</td><td>${fmtLen(r.w, units)} x ${fmtLen(r.d, units)}</td><td class="n">${fmtArea(r.area, units)}</td><td class="n">${fmtLen(r.h, units)}</td><td>${esc(r.floor)}</td></tr>`).join('')}</tbody>
@@ -65,8 +69,9 @@ else {
       <tr><td>Garage rate</td><td class="n">${fmtMoney(plan.cost.garageRate)}/sf</td></tr>
       <tr><td>Hard cost</td><td class="n">${fmtMoney(e.hard)}</td></tr>
       <tr><td>Soft-cost multiplier</td><td class="n">x ${plan.cost.soft}</td></tr>
-      <tr><td><b>All-in range (±25%)</b></td><td class="n"><b>${fmtMoney(e.low)} – ${fmtMoney(e.high)}</b></td></tr></tbody></table>
-      <p class="muted">CAD dollars. Editable assumptions; land, site servicing and furnishings are not included. Get real quotes before relying on any figure.</p>
+      <tr><td><b>All-in range (±25%)</b></td><td class="n"><b>${fmtMoney(e.low)} – ${fmtMoney(e.high)}</b></td></tr>
+      ${plan.cost.site.on ? `<tr><td>Site work (placeholder rates: clearing, driveway, patios/paths, fence, landscaping)</td><td class="n">${fmtMoney(se.total)}</td></tr>` : ''}</tbody></table>
+      <p class="muted">CAD dollars. Editable assumptions; land purchase, site servicing (septic, well, utilities, grading) and furnishings are not included. Get real quotes before relying on any figure.</p>
       <h2 style="margin-top:16px">Plan check notes</h2>${checks.length ? `<ul>${checks.map(c => `<li>${esc(c.msg)}</li>`).join('')}</ul>` : '<p class="muted">None of the simple advisory checks fired.</p>'}
       <p class="muted">Advisory rules of thumb only; they do not confirm building-code compliance.</p></div></div></section>`;
 }

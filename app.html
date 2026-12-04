@@ -8,7 +8,7 @@
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<body data-mode="house">
 <header class="topbar">
   <a class="brand" href="index.html" title="Everhall Plan home"><img src="img/icon.svg" alt="" width="26" height="26"><span>Everhall Plan</span></a>
   <input id="title" class="title-input" aria-label="Plan title" maxlength="120" spellcheck="false">
@@ -28,9 +28,11 @@
       <div class="menu-list" role="menu">
         <button data-export="svg" role="menuitem">Floor plan (SVG)</button>
         <button data-export="png" role="menuitem">Floor plan (PNG image)</button>
-        <button data-export="dxf" role="menuitem">CAD file (DXF)</button>
+        <button data-export="dxf" role="menuitem">CAD file with site (DXF)</button>
         <button data-export="csv" role="menuitem">Room schedule (CSV)</button>
-        <button data-export="print" role="menuitem">Print view</button>
+        <button data-export="site-svg" role="menuitem">Site plan (SVG)</button>
+        <button data-export="site-png" role="menuitem">Site plan (PNG image)</button>
+        <button data-export="print" role="menuitem">Print view (plan + site)</button>
       </div>
     </div>
     <a id="bWalk" class="btn primary" href="walk.html" target="_blank" rel="noopener">Walk through 3D</a>
@@ -39,23 +41,32 @@
 
 <main class="layout">
   <aside class="left" id="left" aria-label="Add rooms and furniture">
-    <section>
+    <section class="house-only">
       <h3>Add a room</h3>
       <div class="preset-grid" id="roomPresets"></div>
     </section>
-    <section>
+    <section class="house-only">
       <h3>Add furniture</h3>
       <p class="muted small">Goes into the selected room.</p>
       <div class="furn-list" id="furnPalette"></div>
+    </section>
+    <section class="site-only">
+      <h3>Add to the site</h3>
+      <p class="muted small">Placed in the middle of the view. Drag to move, drag corners to reshape.</p>
+      <div class="furn-list" id="sitePalette"></div>
+      <div class="btn-row"><button id="drawClear" title="Click points to outline an area to clear">Draw a clearing</button></div>
+      <p class="muted small" style="margin-top:12px">Lot, setbacks, north, street side, ground cover and ground image: click inside the lot (or nothing) and use the panel on the right.</p>
     </section>
   </aside>
 
   <section class="stage" id="stage">
     <div class="toolbar" role="toolbar" aria-label="Tools">
+      <span class="modesw" role="group" aria-label="Edit mode"><button class="on" data-mode="house" title="Edit rooms, doors and windows">House</button><button data-mode="site" title="Edit the lot and landscape">Site</button></span>
+      <span class="sep"></span>
       <button class="tool" data-tool="select" title="Select, move and resize (V)"><svg viewBox="0 0 24 24"><path d="m5 3 14 8-6 1.5L10 19z"/></svg><span>Select</span></button>
-      <button class="tool" data-tool="door" title="Click a wall to add a door (D)"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 20V5h7v15"/><path d="M14 5a12 12 0 0 1 5 10"/></svg><span>Door</span></button>
-      <button class="tool" data-tool="window" title="Click a wall to add a window (W)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M12 5v14M4 12h16"/></svg><span>Window</span></button>
-      <button class="tool" data-tool="open" title="Click the wall between two rooms to open or close it (O)"><svg viewBox="0 0 24 24"><path d="M3 5h7v14H3M21 5h-7v14h7"/><path d="M10 12h4" stroke-dasharray="2 2"/></svg><span>Open wall</span></button>
+      <button class="tool house-only" data-tool="door" title="Click a wall to add a door (D)"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 20V5h7v15"/><path d="M14 5a12 12 0 0 1 5 10"/></svg><span>Door</span></button>
+      <button class="tool house-only" data-tool="window" title="Click a wall to add a window (W)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M12 5v14M4 12h16"/></svg><span>Window</span></button>
+      <button class="tool house-only" data-tool="open" title="Click the wall between two rooms to open or close it (O)"><svg viewBox="0 0 24 24"><path d="M3 5h7v14H3M21 5h-7v14h7"/><path d="M10 12h4" stroke-dasharray="2 2"/></svg><span>Open wall</span></button>
       <span class="sep"></span>
       <button class="tool small" id="zOut" title="Zoom out" aria-label="Zoom out">&minus;</button>
       <button class="tool small" id="zFit" title="Fit plan (F)">Fit</button>
@@ -67,7 +78,7 @@
     <svg id="cv" tabindex="0" aria-label="Floor plan canvas" xmlns="http://www.w3.org/2000/svg">
       <path id="gridMinor" class="grid-minor" vector-effect="non-scaling-stroke"/>
       <path id="gridMajor" class="grid-major" vector-effect="non-scaling-stroke"/>
-      <g id="world"><g id="planLayer"></g><g id="overlay"></g></g>
+      <g id="world"><g id="groundLayer"><image id="groundImg" preserveAspectRatio="none" style="display:none"/></g><g id="siteLayer"></g><g id="planLayer"></g><g id="siteTop"></g><g id="overlay"></g></g>
     </svg>
     <div class="hint" id="hint"></div>
     <div class="empty" id="empty" hidden>

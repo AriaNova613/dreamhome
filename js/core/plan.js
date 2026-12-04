@@ -1,20 +1,28 @@
 // Plan document: creation, validation/normalisation of imported files, and geometry helpers.
 // Units: feet. x runs east, y runs south. Room rectangles are wall centrelines on a 0.5 ft grid.
 import { ROOM_TYPES, FURNITURE } from './presets.js';
+import { defaultSite, normalizeSite, DEFAULT_SITE_COST } from './site.js';
 
 export const FORMAT = 'everhall-plan';
 export const VERSION = 1;
-export const DEFAULT_COST = { tier: 'mid', rates: { mid: 475, high: 650, luxury: 725 }, garageRate: 175, soft: 1.4 };
+export const DEFAULT_COST = { tier: 'mid', rates: { mid: 475, high: 650, luxury: 725 }, garageRate: 175, soft: 1.4, site: { ...DEFAULT_SITE_COST } };
 export const DOOR_TYPES = { door: 'Swing door', double: 'Double door', entry: 'Entry door', pocket: 'Pocket door', slider: 'Patio slider', opening: 'Cased opening', garage: 'Garage door' };
 
 export function emptyPlan(title = 'Untitled plan') {
-  return { format: FORMAT, version: VERSION, meta: { title, extT: 1, intT: 0.5 }, rooms: [], open: [], openings: [], furn: [], cost: structuredCloneSafe(DEFAULT_COST) };
+  return { format: FORMAT, version: VERSION, meta: { title, extT: 1, intT: 0.5 }, rooms: [], open: [], openings: [], furn: [], cost: structuredCloneSafe(DEFAULT_COST), site: defaultSite([]) };
 }
 function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }
-export const clonePlan = p => JSON.parse(JSON.stringify(p));
+// Deep copy. A ground image's data URL can be megabytes, so copies share that (immutable) string instead of duplicating it.
+export function clonePlan(p) {
+  const g = p.site && p.site.ground, src = g && g.src;
+  if (src) g.src = '';
+  const c = JSON.parse(JSON.stringify(p));
+  if (src) { g.src = src; c.site.ground.src = src; }
+  return c;
+}
 
 export function nextId(plan, prefix) {
-  const used = new Set([...plan.rooms, ...plan.openings, ...plan.furn].map(x => x.id));
+  const used = new Set([...plan.rooms, ...plan.openings, ...plan.furn, ...(plan.site ? [...plan.site.items, ...plan.site.clears] : [])].map(x => x.id));
   let i = 1; while (used.has(prefix + i)) i++;
   return prefix + i;
 }
@@ -70,6 +78,11 @@ export function normalizePlan(input) {
   if (c.rates) for (const k of ['mid', 'high', 'luxury']) p.cost.rates[k] = Math.max(0, num(c.rates[k], p.cost.rates[k]));
   p.cost.garageRate = Math.max(0, num(c.garageRate, p.cost.garageRate));
   p.cost.soft = Math.min(5, Math.max(1, num(c.soft, p.cost.soft)));
+  const cs = c.site || {};
+  p.cost.site.on = cs.on === true;
+  for (const k of ['clearingPerAcre', 'drivewayPerSf', 'patioPerSf', 'fencePerLf', 'landscaping']) p.cost.site[k] = Math.max(0, num(cs[k], p.cost.site[k]));
+  // Phase-1 projects have no site: give them a default lot around the house.
+  p.site = normalizeSite(input.site, p.rooms);
   return p;
 }
 

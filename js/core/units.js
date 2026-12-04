@@ -14,3 +14,6 @@ export const fmtAreaShort = (sf, units = 'imperial') => units === 'metric' ? `${
 export const fmtMoney = v => '$' + Math.round(v).toLocaleString('en-CA');
 export const snap = (v, step = 0.5) => Math.round(v / step) * step;
 export const round3 = v => +(+v).toFixed(3);
+export const fmtLand = (sf, units = 'imperial') => units === 'metric'
+  ? `${Math.round(sf * SF_TO_M2).toLocaleString('en-CA')} m² (${(sf * SF_TO_M2 / 10000).toFixed(2)} ha)`
+  : `${Math.round(sf).toLocaleString('en-CA')} sq ft (${(sf / 43560).toFixed(2)} acres)`;

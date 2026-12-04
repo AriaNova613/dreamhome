@@ -8,8 +8,14 @@ export const UNITS_KEY = 'everhall.units';
 export function loadAutosave() {
   try { const s = localStorage.getItem(KEY); return s ? normalizePlan(JSON.parse(s)) : null; } catch (e) { return null; }
 }
+// Returns true, 'no-image' (saved without the ground image because storage is full) or false.
 export function saveAutosave(plan) {
-  try { localStorage.setItem(KEY, JSON.stringify(plan)); return true; } catch (e) { return false; }
+  try { localStorage.setItem(KEY, JSON.stringify(plan)); return true; } catch (e) { /* quota or blocked */ }
+  const g = plan.site && plan.site.ground;
+  if (g && g.src) {
+    try { const slim = { ...plan, site: { ...plan.site, ground: { ...g, src: '', omitted: true } } }; localStorage.setItem(KEY, JSON.stringify(slim)); return 'no-image'; } catch (e) { /* still too big */ }
+  }
+  return false;
 }
 export function getUnits() { try { return localStorage.getItem(UNITS_KEY) === 'metric' ? 'metric' : 'imperial'; } catch (e) { return 'imperial'; } }
 export function setUnits(u) { try { localStorage.setItem(UNITS_KEY, u); } catch (e) { /* storage unavailable */ } }
